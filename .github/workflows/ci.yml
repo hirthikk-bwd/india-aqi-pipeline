@@ -5,16 +5,28 @@ on:
   pull_request:
 
 jobs:
-  build-lint-test:
+  test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aqi
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5455:5432
+        options: >-
+          --health-cmd "pg_isready -U aqi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AQI_PG_ADMIN_URL: postgresql://aqi@127.0.0.1:5455/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install dependencies
-        run: pip install -e ".[dev]"
-      - name: Lint
-        run: ruff check .
-      - name: Test
-        run: pytest
+      - run: pip install -e .[dev]
+      - run: python -m ruff check .
+      - run: python -m pytest -q
