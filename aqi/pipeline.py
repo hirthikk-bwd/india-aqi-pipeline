@@ -1,0 +1,111 @@
+"""Orchestration: extract -> lake -> load, as plain testable functions (see docs/design.md)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+
+from aqi.cities import CITIES, City
+from aqi.db import high_water_mark, load_rows
+from aqi.extract import VARIABLES, fetch_city_raw
+from aqi.lake import write_raw
+
+DEFAULT_LOOKBACK_DAYS = 7
+
+
+class PipelineError(Exception):
+    pass
+
+
+@dataclass
+class CityResult:
+    city: str
+    status: str  # "ok" | "failed"
+    rows: int = 0
+    error: str | None = None
+
+
+@dataclass
+class RunReport:
+    results: list[CityResult] = field(default_factory=list)
+
+    @property
+    def failed(self) -> list[CityResult]:
+        return [r for r in self.results if r.status == "failed"]
+
+
+def _days(start: date, end: date):
+    d = start
+    while d <= end:
+        yield d
+        d += timedelta(days=1)
+
+
+def _slice(payload: dict, day: date) -> dict:
+    """The payload restricted to the hours of one UTC date."""
+    hourly = payload["hourly"]
+    keep = [i for i, t in enumerate(hourly["time"]) if t.startswith(day.isoformat())]
+    return {**payload, "hourly": {k: [v[i] for i in keep] for k, v in hourly.items()}}
+
+
+def _rows(city: City, payload: dict) -> list[dict]:
+    hourly = payload["hourly"]
+    return [
+        {
+            "city": city.slug,
+            "observed_at": datetime.fromisoformat(t).replace(tzinfo=UTC),
+            **{out: hourly[api][i] for api, out in VARIABLES.items()},
+        }
+        for i, t in enumerate(hourly["time"])
+    ]
+
+
+def run_city_range(conn, s3, bucket, city: City, start: date, end: date, fetch=fetch_city_raw) -> int:
+    """Fetch [start, end], land each date in the lake, upsert rows. Returns rows written."""
+    if start > end:
+        return 0
+    payload = fetch(city, start, end)
+    written = 0
+    for day in _days(start, end):
+        part = _slice(payload, day)
+        if not part["hourly"]["time"]:
+            continue
+        write_raw(s3, bucket, city.slug, day, part)
+        written += load_rows(conn, _rows(city, part))
+    return written
+
+
+def _run(conn, s3, bucket, cities, window, fetch) -> RunReport:
+    report = RunReport()
+    for city in cities:
+        try:
+            start, end = window(city)
+            rows = run_city_range(conn, s3, bucket, city, start, end, fetch=fetch)
+            report.results.append(CityResult(city.slug, "ok", rows))
+        except Exception as e:  # one city failing must not stop the others
+            conn.rollback()
+            report.results.append(CityResult(city.slug, "failed", 0, f"{type(e).__name__}: {e}"))
+    if report.failed:
+        names = ", ".join(r.city for r in report.failed)
+        err = PipelineError(f"{len(report.failed)} city run(s) failed: {names}")
+        err.report = report
+        raise err
+    return report
+
+
+def run_daily(conn, s3, bucket, today: date, cities=CITIES, fetch=fetch_city_raw) -> RunReport:
+    def window(city: City):
+        hwm = high_water_mark(conn, city.slug)
+        start = (
+            hwm.astimezone(UTC).date() + timedelta(days=1)
+            if hwm
+            else today - timedelta(days=DEFAULT_LOOKBACK_DAYS)
+        )
+        return start, today  # start > today -> nothing to fetch
+
+    return _run(conn, s3, bucket, cities, window, fetch)
+
+
+def backfill(
+    conn, s3, bucket, start: date, end: date, cities=CITIES, fetch=fetch_city_raw
+) -> RunReport:
+    return _run(conn, s3, bucket, cities, lambda _c: (start, end), fetch)
