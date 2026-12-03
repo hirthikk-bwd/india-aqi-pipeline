@@ -59,7 +59,9 @@ def _rows(city: City, payload: dict) -> list[dict]:
     ]
 
 
-def run_city_range(conn, s3, bucket, city: City, start: date, end: date, fetch=fetch_city_raw) -> int:
+def run_city_range(
+    conn, s3, bucket, city: City, start: date, end: date, fetch=fetch_city_raw
+) -> int:
     """Fetch [start, end], land each date in the lake, upsert rows. Returns rows written."""
     if start > end:
         return 0
