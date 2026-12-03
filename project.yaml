@@ -11,11 +11,20 @@ engineering:
   testing: pytest
   linting: ruff
   ci: github-actions
-  test_command:
-  - python
-  - -m
-  - pytest
-  - -q
+  checks:
+  - name: lint
+    argv:
+    - python
+    - -m
+    - ruff
+    - check
+    - .
+  - name: tests
+    argv:
+    - python
+    - -m
+    - pytest
+    - -q
 agents:
   architect: true
   developer: true
