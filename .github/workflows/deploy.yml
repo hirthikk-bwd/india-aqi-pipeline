@@ -1,0 +1,15 @@
+name: Deploy (manual stub)
+
+# Manual trigger only. Never auto-fires on push. Wiring a real deploy
+# target is a deliberate later decision (Forge roadmap: post-Sprint-4,
+# one concrete target, always human-approval-gated) — this stub exists
+# so the hook point ships from day one without assuming a target.
+on:
+  workflow_dispatch:
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: No-op placeholder
+        run: echo "Deploy target not yet configured. See Forge roadmap."

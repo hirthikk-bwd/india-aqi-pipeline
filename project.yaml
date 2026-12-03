@@ -1,0 +1,38 @@
+name: india-aqi-pipeline
+type: fastapi-backend
+template:
+  name: fastapi-backend
+  version: '0.1'
+stack:
+  backend: fastapi
+  database: sqlite
+  containerization: docker
+engineering:
+  testing: pytest
+  linting: ruff
+  ci: github-actions
+  test_command: null
+agents:
+  architect: true
+  developer: true
+  qa: true
+  security: true
+  reviewer: true
+  documentation: true
+autonomy:
+  mode: hybrid
+  require_approval:
+  - architecture
+  - dependency_changes
+  - database_migrations
+  - destructive_operations
+  - deployment
+  - external_infrastructure_changes
+runtimes: {}
+roles: {}
+execution:
+  max_concurrency: 1
+  use_worktrees: true
+  max_retries: 2
+  test_timeout_s: 600
+  billing: subscription_only
