@@ -1,0 +1,12 @@
+aqi:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('AQI_PG_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('AQI_PG_PORT', '5455') | as_number }}"
+      user: "{{ env_var('AQI_PG_USER', 'aqi') }}"
+      password: "{{ env_var('AQI_PG_PASSWORD', '') }}"
+      dbname: "{{ env_var('AQI_PG_DB') }}"
+      schema: staging
+      threads: 2

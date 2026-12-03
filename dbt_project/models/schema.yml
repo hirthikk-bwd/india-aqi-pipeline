@@ -1,0 +1,44 @@
+version: 2
+models:
+  - name: stg_air_quality
+    data_tests:
+      - unique_pair: {col_a: city, col_b: observed_at}
+    columns:
+      - name: city
+        data_tests: [not_null]
+      - name: observed_at
+        data_tests: [not_null]
+      - name: pm2_5
+        data_tests:
+          - accepted_range: {min_value: 0, max_value: 1000}
+      - name: us_aqi
+        data_tests:
+          - accepted_range: {min_value: 0, max_value: 500}
+  - name: mart_city_daily
+    data_tests:
+      - unique_pair: {col_a: city, col_b: date}
+    columns:
+      - name: city
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
+      - name: hours_reported
+        data_tests:
+          - not_null
+          - accepted_range: {min_value: 1, max_value: 24}
+      - name: avg_pm2_5
+        data_tests:
+          - accepted_range: {min_value: 0, max_value: 1000}
+      - name: worst_us_aqi
+        data_tests:
+          - accepted_range: {min_value: 0, max_value: 500}
+      - name: aqi_category
+        data_tests:
+          - accepted_values:
+              values:
+                - Good
+                - Moderate
+                - Unhealthy for Sensitive Groups
+                - Unhealthy
+                - Very Unhealthy
+                - Hazardous
