@@ -1,0 +1,125 @@
+from datetime import UTC, date, datetime, timedelta
+
+import boto3
+import pytest
+from moto import mock_aws
+
+from aqi.cities import get_city
+from aqi.db import apply_schema, connect, high_water_mark
+from aqi.lake import list_dates
+from aqi.pipeline import PipelineError, backfill, run_city_range, run_daily
+
+BUCKET = "aqi-test"
+DELHI, MUMBAI = get_city("delhi"), get_city("mumbai")
+
+
+@pytest.fixture
+def s3(monkeypatch):
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    with mock_aws():
+        client = boto3.client("s3", region_name="ap-south-1")
+        client.create_bucket(
+            Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": "ap-south-1"}
+        )
+        yield client
+
+
+@pytest.fixture
+def conn(pg_url):
+    c = connect(pg_url)
+    apply_schema(c)
+    c.execute("TRUNCATE raw.air_quality_hourly")
+    c.commit()
+    yield c
+    c.close()
+
+
+def fake_fetch(calls=None, hours=(0, 12)):
+    def fetch(city, start, end):
+        if calls is not None:
+            calls.append((city.slug, start, end))
+        times, n = [], 0
+        d = start
+        while d <= end:
+            for h in hours:
+                times.append(f"{d.isoformat()}T{h:02d}:00")
+            d += timedelta(days=1)
+        n = len(times)
+        return {
+            "hourly": {
+                "time": times,
+                "pm2_5": [10.0] * n,
+                "pm10": [20.0] * n,
+                "nitrogen_dioxide": [None] * n,
+                "ozone": [30.0] * n,
+                "us_aqi": [50] * n,
+            }
+        }
+
+    return fetch
+
+
+def count(conn, slug=None):
+    q, args = "SELECT count(*) FROM raw.air_quality_hourly", ()
+    if slug:
+        q, args = q + " WHERE city = %s", (slug,)
+    return conn.execute(q, args).fetchone()[0]
+
+
+def test_idempotent_rerun(conn, s3):
+    a, b = date(2025, 1, 1), date(2025, 1, 3)
+    assert run_city_range(conn, s3, BUCKET, DELHI, a, b, fetch=fake_fetch()) == 6
+    assert run_city_range(conn, s3, BUCKET, DELHI, a, b, fetch=fake_fetch()) == 6
+    assert count(conn) == 6
+    assert list_dates(s3, BUCKET, "delhi") == [date(2025, 1, d) for d in (1, 2, 3)]
+    assert len(s3.list_objects_v2(Bucket=BUCKET)["Contents"]) == 3
+
+
+def test_incremental_window(conn, s3):
+    today = date(2025, 1, 20)
+    calls = []
+    run_daily(conn, s3, BUCKET, today, cities=[DELHI], fetch=fake_fetch(calls))
+    assert calls == [("delhi", date(2025, 1, 13), today)]  # no hwm -> 7 days back
+    assert high_water_mark(conn, "delhi") == datetime(2025, 1, 20, 12, tzinfo=UTC)
+
+    calls.clear()
+    run_daily(conn, s3, BUCKET, date(2025, 1, 22), cities=[DELHI], fetch=fake_fetch(calls))
+    assert calls == [("delhi", date(2025, 1, 21), date(2025, 1, 22))]
+
+    calls.clear()  # hwm is already on `today`: nothing to fetch
+    report = run_daily(conn, s3, BUCKET, date(2025, 1, 22), cities=[DELHI], fetch=fake_fetch(calls))
+    assert report.results[0].rows == 0
+    assert calls == [] or calls[0][1] <= calls[0][2]
+
+
+def test_backfill(conn, s3):
+    report = backfill(
+        conn, s3, BUCKET, date(2025, 2, 1), date(2025, 2, 2), cities=[DELHI, MUMBAI],
+        fetch=fake_fetch(),
+    )
+    assert [(r.city, r.status, r.rows) for r in report.results] == [
+        ("delhi", "ok", 4),
+        ("mumbai", "ok", 4),
+    ]
+    assert count(conn) == 8
+    assert list_dates(s3, BUCKET, "mumbai") == [date(2025, 2, 1), date(2025, 2, 2)]
+
+
+def test_partial_failure(conn, s3):
+    good = fake_fetch()
+
+    def flaky(city, start, end):
+        if city.slug == "delhi":
+            raise RuntimeError("boom")
+        return good(city, start, end)
+
+    with pytest.raises(PipelineError) as exc:
+        backfill(
+            conn, s3, BUCKET, date(2025, 3, 1), date(2025, 3, 1), cities=[DELHI, MUMBAI],
+            fetch=flaky,
+        )
+    results = {r.city: r for r in exc.value.report.results}
+    assert results["delhi"].status == "failed" and "boom" in results["delhi"].error
+    assert results["mumbai"].status == "ok" and results["mumbai"].rows == 2
+    assert count(conn, "mumbai") == 2 and count(conn, "delhi") == 0
