@@ -9,4 +9,6 @@ venv/
 .env
 .ruff_cache/
 *.db
-.forge/
+.forge/.forge-attempt*/
+dbt_project/target/
+dbt_project/logs/

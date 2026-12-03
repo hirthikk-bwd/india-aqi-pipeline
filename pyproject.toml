@@ -6,18 +6,13 @@ build-backend = "setuptools.build_meta"
 name = "india-aqi-pipeline"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = [
-    "fastapi>=0.110",
-    "uvicorn[standard]>=0.29",
-    "pydantic-settings>=2.2",
-]
+dependencies = ["requests>=2.31", "boto3>=1.34", "psycopg[binary]>=3.1"]
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=8.0",
-    "httpx>=0.27",
-    "ruff>=0.6",
-]
+dev = ["pytest>=8.0", "responses>=0.25", "moto[s3]>=5.0", "dbt-postgres>=1.9", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+include = ["aqi*"]
 
 [tool.ruff]
 line-length = 100
@@ -28,3 +23,4 @@ select = ["E", "F", "I", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

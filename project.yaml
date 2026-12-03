@@ -4,14 +4,18 @@ template:
   name: fastapi-backend
   version: '0.1'
 stack:
-  backend: fastapi
-  database: sqlite
+  backend: none
+  database: postgresql
   containerization: docker
 engineering:
   testing: pytest
   linting: ruff
   ci: github-actions
-  test_command: null
+  test_command:
+  - python
+  - -m
+  - pytest
+  - -q
 agents:
   architect: true
   developer: true
@@ -28,11 +32,15 @@ autonomy:
   - destructive_operations
   - deployment
   - external_infrastructure_changes
-runtimes: {}
-roles: {}
+runtimes:
+  claude:
+    type: claude_code
+    model: sonnet
+roles:
+  developer: claude
 execution:
-  max_concurrency: 1
+  max_concurrency: 3
   use_worktrees: true
-  max_retries: 2
-  test_timeout_s: 600
+  max_retries: 1
+  test_timeout_s: 300
   billing: subscription_only

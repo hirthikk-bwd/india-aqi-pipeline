@@ -1,0 +1,164 @@
+tasks:
+- id: CITIES
+  role: developer
+  objective: 'Create aqi/cities.py with a CITIES list of 12 Indian cities (Delhi, Mumbai, Kolkata, Chennai,
+    Bengaluru, Hyderabad, Ahmedabad, Pune, Jaipur, Lucknow, Patna, Guwahati) as frozen dataclass City(slug,
+    name, lat, lon) plus get_city(slug) raising KeyError with a clear message. Create aqi/settings.py
+    with a frozen Settings dataclass read from environment variables via load_settings(env=os.environ):
+    DATABASE_URL (default postgresql://aqi@127.0.0.1:5455/aqi_dev), S3_BUCKET (default aqi-raw), S3_ENDPOINT_URL
+    (default None), AWS_REGION (default ap-south-1). Add tests/test_cities.py and tests/test_settings.py.'
+  owned_paths:
+  - aqi/cities.py
+  - aqi/settings.py
+  - tests/test_cities.py
+  - tests/test_settings.py
+  expected_outputs:
+  - aqi/cities.py
+  max_budget_usd: 0.4
+  constraints: &id001
+  - Read docs/design.md first and follow it exactly.
+  - Run tests with `python -m pytest -q` and lint with `python -m ruff check .`; both must pass before
+    you finish.
+  - Write only the files listed in the objective; do not edit tests/conftest.py, docs/design.md or pyproject.toml.
+  - No network access in tests; no secrets in code.
+- id: EXTRACT
+  role: developer
+  objective: 'Create aqi/extract.py: fetch_city_hours(city, start_date, end_date, session=None) calls
+    the Open-Meteo API described in docs/design.md for a City from aqi/cities.py and returns a list of
+    dicts with keys city (slug), observed_at (timezone-aware UTC datetime), pm2_5, pm10, no2, o3, us_aqi
+    (floats/ints or None). Retry up to 3 times with exponential backoff on HTTP 429 and 5xx (make the
+    sleep function injectable so tests do not wait), raise ExtractError with a clear message otherwise,
+    and also expose the raw JSON payload via fetch_city_raw(...) which fetch_city_hours uses. Add tests/test_extract.py
+    using the `responses` library (success, nulls, 429-then-success, permanent 500, malformed body).'
+  owned_paths:
+  - aqi/extract.py
+  - tests/test_extract.py
+  expected_outputs:
+  - aqi/extract.py
+  max_budget_usd: 0.7
+  constraints: *id001
+  depends_on:
+  - CITIES
+- id: LAKE
+  role: developer
+  objective: 'Create aqi/lake.py: raw_key(city_slug, date) -> ''raw/city=<slug>/date=<YYYY-MM-DD>.json'';
+    write_raw(s3, bucket, city_slug, date, payload: dict) uploads JSON to that deterministic key (overwriting,
+    so reruns never duplicate); read_raw(...) returns the dict or None if absent; list_dates(s3, bucket,
+    city_slug) returns sorted dates present. `s3` is a boto3 S3 client passed in; add make_client(settings)
+    building one from aqi/settings.py (honouring S3_ENDPOINT_URL). Add tests/test_lake.py using moto.'
+  owned_paths:
+  - aqi/lake.py
+  - tests/test_lake.py
+  expected_outputs:
+  - aqi/lake.py
+  max_budget_usd: 0.5
+  constraints: *id001
+  depends_on:
+  - CITIES
+- id: LOAD
+  role: developer
+  objective: 'Create sql/001_schema.sql (schema raw; table raw.air_quality_hourly with city text, observed_at
+    timestamptz, pm2_5, pm10, no2, o3 double precision, us_aqi integer, loaded_at timestamptz default
+    now(), PRIMARY KEY (city, observed_at)) and aqi/db.py: connect(url), apply_schema(conn) (idempotent,
+    reads sql/001_schema.sql), load_rows(conn, rows) doing INSERT ... ON CONFLICT (city, observed_at)
+    DO UPDATE and returning the number of rows written, and high_water_mark(conn, city) returning the
+    latest observed_at for that city or None. Rows have the keys produced by aqi.extract.fetch_city_hours
+    (city, observed_at, pm2_5, pm10, no2, o3, us_aqi). Add tests/test_db.py using the `pg_url` fixture:
+    schema twice is fine, loading the same rows twice leaves one row each, upsert updates changed values,
+    high-water mark per city.'
+  owned_paths:
+  - aqi/db.py
+  - sql/001_schema.sql
+  - tests/test_db.py
+  expected_outputs:
+  - aqi/db.py
+  max_budget_usd: 0.8
+  constraints: *id001
+  depends_on:
+  - CITIES
+- id: PIPELINE
+  role: developer
+  objective: 'Create aqi/pipeline.py composing the earlier modules (aqi/extract.py, aqi/lake.py, aqi/db.py,
+    aqi/cities.py): run_city_range(conn, s3, bucket, city, start, end, fetch=fetch_city_raw) fetches raw,
+    writes each date''s slice to the lake, then loads rows; run_daily(conn, s3, bucket, today, cities=CITIES)
+    is INCREMENTAL (start = day after each city''s high_water_mark, or 7 days back if none; never beyond
+    `today`); backfill(conn, s3, bucket, start, end, cities=CITIES). One city failing must not stop the
+    others: return a RunReport dataclass with per-city status, rows written and error text, and raise
+    PipelineError at the end if any city failed. Add tests/test_pipeline.py with fake fetch functions,
+    moto S3 and the `pg_url` fixture: idempotent rerun, incremental window, backfill, partial failure.'
+  owned_paths:
+  - aqi/pipeline.py
+  - tests/test_pipeline.py
+  expected_outputs:
+  - aqi/pipeline.py
+  max_budget_usd: 1.0
+  constraints: *id001
+  depends_on:
+  - EXTRACT
+  - LAKE
+  - LOAD
+- id: DBT
+  role: developer
+  objective: 'Create a dbt project in dbt_project/ (dbt_project.yml, profiles.yml reading the DB from
+    env vars AQI_PG_HOST (default 127.0.0.1), AQI_PG_PORT (default 5455), AQI_PG_USER (default aqi), AQI_PG_DB
+    with NO default, schema per layer, models/sources.yml for raw.air_quality_hourly WITH a freshness
+    block, models/staging/stg_air_quality.sql (cast types, drop rows where all pollutant values are null,
+    dedupe on city+observed_at), models/marts/mart_city_daily.sql (per city and UTC date: avg and max
+    pm2_5, avg pm10, hours_reported, worst us_aqi, and an aqi_category via the standard US AQI bands),
+    and models/schema.yml with at least 10 tests: not_null, unique combination of city+observed_at / city+date,
+    accepted_range on pm2_5 (0..1000) and us_aqi (0..500) using dbt''s built-in `accepted_values`/expression
+    tests only (no external packages), and a custom generic test in tests/generic/ if needed). Add tests/test_dbt.py:
+    using the `pg_url` fixture, apply sql/001_schema.sql, insert a few hand-written rows (including one
+    with a NULL pollutant and one duplicate), run `python -m dbt.cli.main build --project-dir dbt_project
+    --profiles-dir dbt_project` via subprocess with env vars pointing at that database, assert it exits
+    0 and the mart has the expected aggregates; a second test inserts a row with pm2_5 = 5000 and asserts
+    `dbt build` exits non-zero (a failing test blocks the build). dbt 1.13 beta is installed in the same
+    environment as pytest.'
+  owned_paths:
+  - dbt_project/
+  - tests/test_dbt.py
+  expected_outputs:
+  - tests/test_dbt.py
+  max_budget_usd: 1.2
+  constraints: *id001
+  depends_on:
+  - LOAD
+- id: DAG
+  role: developer
+  objective: 'Create dags/aqi_daily.py: an Airflow DAG definition (TaskFlow API, schedule ''@daily'',
+    catchup=True, max_active_runs=1) with tasks extract_and_load (calling aqi.pipeline.run_daily/backfill
+    for the logical date), dbt_build (BashOperator or subprocess running `python -m dbt.cli.main build`),
+    the dbt task depending on the first so a failing load blocks it. Airflow is NOT installed here and
+    cannot run on this machine, so import airflow inside a try/except guarded block that lets the module
+    be imported (exposing a clear module-level AIRFLOW_AVAILABLE flag), and keep the real logic in aqi.pipeline.
+    Add tests/test_dag_file.py that checks, WITHOUT airflow, via the ast module, that the file parses,
+    defines a DAG with id ''aqi_daily'', schedule ''@daily'', catchup=True, and contains both task names.
+    Do not claim in comments or docs that the DAG was executed.'
+  owned_paths:
+  - dags/aqi_daily.py
+  - tests/test_dag_file.py
+  expected_outputs:
+  - dags/aqi_daily.py
+  max_budget_usd: 0.6
+  constraints: *id001
+  depends_on:
+  - PIPELINE
+  - DBT
+- id: CI_README
+  role: developer
+  objective: 'Create .github/workflows/ci.yml (on push and pull_request; a postgres:16 service with POSTGRES_USER=aqi,
+    POSTGRES_HOST_AUTH_METHOD=trust, mapped to 5455; set up Python 3.11; pip install -e .[dev]; run ruff
+    check and pytest with AQI_PG_ADMIN_URL=postgresql://aqi@127.0.0.1:5455/postgres) and replace README.md
+    with a real README: what the pipeline does, architecture (the layers in docs/design.md), how to run
+    tests and a backfill locally, and a plainly worded ''Limitations'' section that says Airflow was not
+    run, S3 was simulated, and nothing was deployed. Do not state test counts or performance numbers you
+    did not measure.'
+  owned_paths:
+  - .github/workflows/ci.yml
+  - README.md
+  expected_outputs:
+  - .github/workflows/ci.yml
+  max_budget_usd: 0.5
+  constraints: *id001
+  depends_on:
+  - DAG
