@@ -54,9 +54,13 @@ Configuration is by environment variable:
 
 ## Read API
 
-Run locally with `uvicorn aqi.api:app --host 127.0.0.1 --port 8000` and set `DATABASE_URL` to a database containing the dbt-built `marts.mart_city_daily` table. The read-only endpoints are `/healthz`, `/api/v1/cities`, and `/api/v1/cities/{city}/daily?days=30` (1–365 days). Interactive API docs are available at `/docs`.
+Run locally with `uvicorn aqi.api:app --host 127.0.0.1 --port 8000` and set `DATABASE_URL` to
+a database containing the dbt-built `marts.mart_city_daily` table. The read-only endpoints
+are `/healthz`, `/api/v1/cities`, and `/api/v1/cities/{city}/daily?days=30` (1–365 days).
+Interactive API docs are available at `/docs`.
 
-`render.yaml` defines the free Render web service. Set its `DATABASE_URL` environment variable to the Neon connection URL before deployment; do not commit connection strings.
+`render.yaml` defines the free Render web service. Set its `DATABASE_URL` environment variable
+to the Neon connection URL before deployment; do not commit connection strings.
 
 
 
