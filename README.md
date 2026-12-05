@@ -15,6 +15,7 @@ it into PostgreSQL, and builds daily per-city marts with dbt. Design contract: `
    `marts.mart_city_daily` and tests them. A failing dbt test fails the run.
 5. **orchestrate**: `aqi/pipeline.py` (plain, testable functions) and `dags/aqi_daily.py`
    (thin Airflow wrapper around them).
+6. **serve**: `aqi/api.py` exposes the daily mart through a read-only FastAPI API.
 
 Rules: runs are idempotent (a date run twice gives the same rows), the daily run is
 incremental (only dates after each city's last loaded hour), all timestamps are UTC, and
@@ -51,6 +52,14 @@ Configuration is by environment variable:
 | `AWS_REGION` | `auto` for R2 | `ap-south-1` |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | bucket credentials | none |
 
+## Read API
+
+Run locally with `uvicorn aqi.api:app --host 127.0.0.1 --port 8000` and set `DATABASE_URL` to a database containing the dbt-built `marts.mart_city_daily` table. The read-only endpoints are `/healthz`, `/api/v1/cities`, and `/api/v1/cities/{city}/daily?days=30` (1–365 days). Interactive API docs are available at `/docs`.
+
+`render.yaml` defines the free Render web service. Set its `DATABASE_URL` environment variable to the Neon connection URL before deployment; do not commit connection strings.
+
+
+
 Then build and test the marts with `python -m dbt.cli.main build --project-dir dbt_project
 --profiles-dir dbt_project`. dbt reads `AQI_PG_HOST/PORT/USER/PASSWORD/DB` (and optional
 `AQI_PG_SSLMODE`, default `prefer`; hosted databases usually need `require`).
@@ -61,17 +70,20 @@ Then build and test the marts with `python -m dbt.cli.main build --project-dir d
 01:30 UTC, and can be started by hand with optional backfill dates. It needs these repository
 secrets: `AQI_PG_HOST`, `AQI_PG_USER`, `AQI_PG_PASSWORD`, `AQI_PG_DB`, `S3_BUCKET`,
 `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. The database password is placed
-in a URL unescaped, so it must not contain URL-special characters. Until the database, bucket
-and secrets exist, the workflow cannot succeed.
+in a URL unescaped, so it must not contain URL-special characters. These secrets are configured,
+and the first 3-day backfill completed successfully.
 
 ## Limitations
 
 - **Airflow was not run.** It is not installed on the development machine, so
   `dags/aqi_daily.py` was only checked for syntax and structure, never executed.
-- **S3 was simulated.** Tests use `moto`; the lake has not been exercised against real S3.
-- **Nothing was deployed.** No hosted database, bucket or secrets exist for this project, and
-  `daily.yml` has never run on GitHub. `aqi.daily` is tested against a local Postgres and mocked
-  S3/HTTP only.
+- **S3 was exercised against R2.** The successful backfill used the configured S3-compatible
+  endpoint; local tests still use `moto`.
+
+- **Daily refresh was exercised on GitHub.** The workflow was backfilled for 2026-12-02 through
+  2026-12-04, loaded 72 rows per city across 12 cities, and completed dbt build/tests. The API
+  is not deployed yet.
+
 - The live Open-Meteo calls are not covered by the automated
   tests, which use mocked responses.
 - No performance measurements have been made.
