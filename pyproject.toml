@@ -20,6 +20,9 @@ dev = ["pytest>=8.0", "responses>=0.25", "moto[s3]>=5.0", "dbt-postgres>=1.9", "
 [tool.setuptools.packages.find]
 include = ["aqi*"]
 
+[tool.setuptools.package-data]
+aqi = ["web/*.html", "web/*.js", "web/*.css"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

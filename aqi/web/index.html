@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1111">
+    <meta name="description" content="A clear view of daily air quality across India's major cities.">
+    <title>Air Index — India city monitor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="City navigation">
+        <a class="brand" href="/" aria-label="Air Index home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="brand-word">air<span>index</span></span>
+          <span class="brand-region">IN</span>
+        </a>
+
+        <div class="sidebar-label">MONITOR</div>
+        <div class="nav-current" aria-current="page">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 14.5 7.2 10l3.1 2.8L17 5.5M12.5 5.5H17v4.4"/></svg>
+          <span>City overview</span>
+          <span class="nav-dot"></span>
+        </div>
+
+        <div class="city-list-head">
+          <span class="sidebar-label">CITIES</span>
+          <span class="city-count" id="city-count">—</span>
+        </div>
+        <nav id="city-list" class="city-list" aria-label="Select a city">
+          <div class="skeleton-city"></div><div class="skeleton-city"></div><div class="skeleton-city"></div>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="source-mark"><span class="source-wave">≈</span><span>DATA FROM<br><strong>OPEN-METEO</strong></span></div>
+          <div class="sidebar-footnote">Daily observations<br>across India</div>
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <header class="topbar">
+          <div class="breadcrumbs"><span>INDIA</span><span class="crumb-slash">/</span><span>ENVIRONMENTAL MONITOR</span></div>
+          <div class="topbar-right">
+            <span class="api-state" id="api-state"><span class="status-dot"></span><span>CONNECTING</span></span>
+            <span class="topbar-divider"></span>
+            <span class="topbar-caption">DAILY AIR REPORT</span>
+          </div>
+        </header>
+
+        <div class="content-wrap">
+          <section class="page-intro" aria-labelledby="page-title">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span> NATIONAL AIR QUALITY · 12 CITIES</p>
+              <div class="title-row">
+                <h1 id="page-title">City monitor<span class="title-period">.</span></h1>
+                <span class="daily-tag">DAILY AVERAGES</span>
+              </div>
+            </div>
+            <div class="intro-note">
+              <span class="intro-note-mark">01</span>
+              <span>One clear picture<br>of the air we share.</span>
+            </div>
+          </section>
+
+          <section class="city-summary" id="city-summary" aria-label="Selected city summary">
+            <div class="city-summary-main">
+              <div class="city-kicker"><span class="city-kicker-line"></span><span id="city-region">INDIA</span><span class="city-kicker-sep">/</span><span>SELECTED CITY</span></div>
+              <div class="city-title-line">
+                <h2 id="city-name">Loading city</h2>
+                <span id="category-badge" class="category-badge">Loading</span>
+              </div>
+              <p class="city-summary-meta"><span class="calendar-icon" aria-hidden="true">◷</span> Latest daily reading <span class="meta-divider">·</span> <span id="latest-date">—</span></p>
+            </div>
+            <div class="summary-divider"></div>
+            <div class="summary-reading">
+              <span class="summary-reading-label">FINE PARTICLES <span>PM₂.₅</span></span>
+              <div class="summary-reading-value"><strong id="latest-pm25">—</strong><span>µg/m³</span></div>
+              <span class="summary-reading-foot">DAILY MEAN</span>
+            </div>
+            <div class="summary-accent" id="summary-accent" aria-hidden="true"></div>
+          </section>
+
+          <section class="dashboard-grid" aria-label="Air quality details">
+            <article class="panel trend-panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="panel-overline">PARTICLE TREND <span class="overline-mark">↗</span></p>
+                  <h3>PM₂.₅ over time</h3>
+                  <p class="panel-subtitle" id="chart-subtitle">Daily average concentration</p>
+                </div>
+                <div class="range-switch" role="group" aria-label="Select chart range">
+                  <button type="button" data-days="7">7D</button>
+                  <button type="button" data-days="30" class="active" aria-pressed="true">30D</button>
+                  <button type="button" data-days="90">90D</button>
+                  <button type="button" data-days="365">1Y</button>
+                </div>
+              </div>
+              <div class="chart-key"><span class="key-line"></span><span>PM₂.₅ µg/m³</span><span class="key-period" id="chart-count">—</span></div>
+              <div class="chart-wrap" id="chart-wrap">
+                <svg id="pm-chart" viewBox="0 0 760 250" role="img" aria-label="Daily PM2.5 readings chart" preserveAspectRatio="none"></svg>
+                <div class="chart-empty" id="chart-empty" hidden>No readings in this period yet.</div>
+              </div>
+              <div class="chart-axis"><span>DAILY OBSERVATIONS</span></div>
+            </article>
+
+            <section class="metric-column" aria-label="Latest daily metrics">
+              <article class="metric-card metric-pm10">
+                <div class="metric-top"><span class="metric-label">COARSE PARTICLES</span><span class="metric-code">PM₁₀</span></div>
+                <div class="metric-value"><strong id="latest-pm10">—</strong><span>µg/m³</span></div>
+                <div class="metric-bottom"><span>Daily mean</span><span class="metric-glyph" aria-hidden="true">↗</span></div>
+              </article>
+              <article class="metric-card metric-aqi">
+                <div class="metric-top"><span class="metric-label">US AIR QUALITY INDEX</span><span class="metric-code">AQI</span></div>
+                <div class="metric-value"><strong id="latest-aqi">—</strong><span>index</span></div>
+                <div class="metric-bottom"><span id="aqi-category">Latest daily maximum</span><span class="aqi-scale" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+              </article>
+              <article class="metric-card metric-coverage">
+                <div class="metric-top"><span class="metric-label">OBSERVATION COVERAGE</span><span class="metric-code">HRS</span></div>
+                <div class="metric-value"><strong id="latest-hours">—</strong><span>hours reported</span></div>
+                <div class="coverage-track" aria-hidden="true"><span id="coverage-fill"></span></div>
+              </article>
+              <div class="metric-footnote"><span class="footnote-star">✳</span><span>Daily aggregates can differ from<br>real-time roadside measurements.</span></div>
+            </section>
+          </section>
+
+          <section class="panel readings-panel" aria-labelledby="readings-title">
+            <div class="readings-heading">
+              <div>
+                <p class="panel-overline">THE RECORD</p>
+                <h3 id="readings-title">Recent readings</h3>
+              </div>
+              <span class="table-units">CONCENTRATION IN µg/m³</span>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th scope="col">DATE</th><th scope="col">PM₂.₅ AVG</th><th scope="col">PM₂.₅ MAX</th><th scope="col">PM₁₀ AVG</th><th scope="col">HOURS</th><th scope="col">CATEGORY</th></tr></thead>
+                <tbody id="readings-body"><tr><td colspan="6" class="table-loading">Loading observations…</td></tr></tbody>
+              </table>
+            </div>
+            <div class="table-footer"><span><span class="table-footer-dot"></span> SOURCE: OPEN-METEO AIR QUALITY API</span><span id="table-range">—</span></div>
+          </section>
+
+          <div class="page-footer"><span>AIR INDEX <span class="footer-sep">/</span> INDIA</span><span>BUILT FOR CLEARER PERSPECTIVE</span></div>
+          <div class="error-banner" id="error-banner" role="alert" hidden><span id="error-message">Couldn’t load the latest air data.</span><button type="button" id="retry-button">TRY AGAIN</button></div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

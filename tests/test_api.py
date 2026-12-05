@@ -12,6 +12,19 @@ def test_health_endpoint_is_available_without_database():
     assert response.json() == {"status": "ok"}
 
 
+def test_dashboard_page_and_assets_are_served():
+    page = client.get("/")
+    stylesheet = client.get("/assets/styles.css")
+    script = client.get("/assets/app.js")
+
+    assert page.status_code == 200
+    assert 'id="city-list"' in page.text
+    assert stylesheet.status_code == 200
+    assert "--ink" in stylesheet.text
+    assert script.status_code == 200
+    assert "api/v1/cities" in script.text
+
+
 def test_cities_endpoint_lists_supported_cities():
     response = client.get("/api/v1/cities")
 

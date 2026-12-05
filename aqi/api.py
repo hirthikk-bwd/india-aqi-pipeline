@@ -1,13 +1,17 @@
 """Read-only HTTP API for the daily AQI mart."""
 
 import os
+from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from aqi.cities import CITIES, get_city
 
 app = FastAPI(title="India AQI API", version="1.0.0")
+WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 @app.get("/healthz")
@@ -64,3 +68,12 @@ def daily_city_data(
         "days": days,
         "data": [dict(zip(fields, row, strict=True)) for row in rows],
     }
+
+
+@app.get("/", include_in_schema=False)
+def dashboard() -> FileResponse:
+    """Serve the city dashboard from the same origin as the API."""
+    return FileResponse(WEB_DIR / "index.html")
+
+
+app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")

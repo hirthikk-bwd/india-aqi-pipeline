@@ -59,8 +59,15 @@ a database containing the dbt-built `marts.mart_city_daily` table. The read-only
 are `/healthz`, `/api/v1/cities`, and `/api/v1/cities/{city}/daily?days=30` (1–365 days).
 Interactive API docs are available at `/docs`.
 
-`render.yaml` defines the free Render web service. Set its `DATABASE_URL` environment variable
-to the Neon connection URL before deployment; do not commit connection strings.
+## Dashboard
+
+The responsive city monitor in `aqi/web/` is served by the same FastAPI service at `/`; it reads
+the city and daily-data endpoints above, so the browser and API share one origin. Run the local
+server and open `http://127.0.0.1:8000/` to view it. The page presents daily aggregates, not
+real-time roadside measurements.
+
+`render.yaml` defines the free Render web service, which reads `DATABASE_URL` from Render's
+environment. Do not commit connection strings.
 
 
 
@@ -86,7 +93,7 @@ and the first 3-day backfill completed successfully.
 
 - **Daily refresh was exercised on GitHub.** The workflow was backfilled for 2026-12-02 through
   2026-12-04, loaded 72 rows per city across 12 cities, and completed dbt build/tests. The API
-  is not deployed yet.
+  is deployed at https://india-aqi-api-466y.onrender.com, and the dashboard is served at its root.
 
 - The live Open-Meteo calls are not covered by the automated
   tests, which use mocked responses.
