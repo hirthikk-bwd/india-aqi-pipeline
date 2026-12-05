@@ -8,5 +8,6 @@ aqi:
       user: "{{ env_var('AQI_PG_USER', 'aqi') }}"
       password: "{{ env_var('AQI_PG_PASSWORD', '') }}"
       dbname: "{{ env_var('AQI_PG_DB') }}"
+      sslmode: "{{ env_var('AQI_PG_SSLMODE', 'prefer') }}"
       schema: staging
       threads: 2

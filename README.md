@@ -35,36 +35,43 @@ python -m pytest -q
 
 CI (`.github/workflows/ci.yml`) does the same against a `postgres:16` service.
 
-## Run a backfill locally
+## Run it
 
-There is no CLI; call `aqi.pipeline.backfill` from Python. This hits the real Open-Meteo API
-and needs a PostgreSQL database plus an S3 bucket (real, or any S3-compatible endpoint set via
-`S3_ENDPOINT_URL`) with credentials in the usual AWS environment variables.
+`python -m aqi.daily` applies the raw schema, then loads every city incrementally (the daily
+run). `python -m aqi.daily --backfill 2025-01-01 2025-01-07` loads an inclusive UTC date range
+instead. It prints one line per city and exits 1 if any city failed. Both hit the real
+Open-Meteo API and need a PostgreSQL database plus an existing S3-compatible bucket.
+Configuration is by environment variable:
 
-```python
-from datetime import date
-from aqi.db import apply_schema, connect
-from aqi.lake import make_client
-from aqi.pipeline import backfill
-from aqi.settings import load_settings
+| Variable | Meaning | Default |
+|---|---|---|
+| `DATABASE_URL` | Postgres connection string | local dev server |
+| `S3_BUCKET` | raw-data bucket (must already exist) | `aqi-raw` |
+| `S3_ENDPOINT_URL` | set for S3-compatible stores such as Cloudflare R2 | AWS S3 |
+| `AWS_REGION` | `auto` for R2 | `ap-south-1` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | bucket credentials | none |
 
-s = load_settings()
-conn = connect(s.database_url)
-apply_schema(conn)
-report = backfill(conn, make_client(s), s.s3_bucket, date(2025, 1, 1), date(2025, 1, 7))
-print(report)
-```
+Then build and test the marts with `python -m dbt.cli.main build --project-dir dbt_project
+--profiles-dir dbt_project`. dbt reads `AQI_PG_HOST/PORT/USER/PASSWORD/DB` (and optional
+`AQI_PG_SSLMODE`, default `prefer`; hosted databases usually need `require`).
 
-The bucket must already exist. One failing city does not stop the others; `PipelineError` is
-raised at the end if any failed. Then build the marts with
-`cd dbt_project && python -m dbt.cli.main build` (see `dbt_project/profiles.yml`).
+## Scheduled refresh (GitHub Actions)
+
+`.github/workflows/daily.yml` runs `python -m aqi.daily` and then `dbt build` every day at
+01:30 UTC, and can be started by hand with optional backfill dates. It needs these repository
+secrets: `AQI_PG_HOST`, `AQI_PG_USER`, `AQI_PG_PASSWORD`, `AQI_PG_DB`, `S3_BUCKET`,
+`S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. The database password is placed
+in a URL unescaped, so it must not contain URL-special characters. Until the database, bucket
+and secrets exist, the workflow cannot succeed.
 
 ## Limitations
 
 - **Airflow was not run.** It is not installed on the development machine, so
   `dags/aqi_daily.py` was only checked for syntax and structure, never executed.
 - **S3 was simulated.** Tests use `moto`; the lake has not been exercised against real S3.
-- **Nothing was deployed.** No AWS resources, scheduler or hosted database exist for this project.
-- The backfill snippet above, and the live Open-Meteo calls, are not covered by the automated
+- **Nothing was deployed.** No hosted database, bucket or secrets exist for this project, and
+  `daily.yml` has never run on GitHub. `aqi.daily` is tested against a local Postgres and mocked
+  S3/HTTP only.
+- The live Open-Meteo calls are not covered by the automated
   tests, which use mocked responses.
 - No performance measurements have been made.
