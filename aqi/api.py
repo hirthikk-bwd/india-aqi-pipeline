@@ -77,3 +77,4 @@ def dashboard() -> FileResponse:
 
 
 app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
+app.mount("/", StaticFiles(directory=WEB_DIR), name="web-root")

@@ -1,0 +1,6 @@
+name = "india-aqi-dashboard"
+pages_build_output_dir = "./aqi/web"
+compatibility_date = "2026-12-05"
+
+[vars]
+API_ORIGIN = "https://india-aqi-api-466y.onrender.com"

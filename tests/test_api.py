@@ -25,6 +25,16 @@ def test_dashboard_page_and_assets_are_served():
     assert "api/v1/cities" in script.text
 
 
+def test_dashboard_assets_are_available_at_cloudflare_pages_paths():
+    script = client.get("/app.js")
+    stylesheet = client.get("/styles.css")
+
+    assert script.status_code == 200
+    assert "loadCities" in script.text
+    assert stylesheet.status_code == 200
+    assert "--ink" in stylesheet.text
+
+
 def test_cities_endpoint_lists_supported_cities():
     response = client.get("/api/v1/cities")
 

@@ -61,12 +61,23 @@ Interactive API docs are available at `/docs`.
 
 ## Dashboard
 
-The responsive city monitor in `aqi/web/` is served by the same FastAPI service at `/`; it reads
-the city and daily-data endpoints above, so the browser and API share one origin. Run the local
-server and open `http://127.0.0.1:8000/` to view it. The page presents daily aggregates, not
-real-time roadside measurements.
+The responsive city monitor in `aqi/web/` is a static HTML/CSS/JavaScript site. FastAPI can serve
+it locally at `/`; the Cloudflare Pages configuration serves the same files from its CDN. The
+page presents daily aggregates, not real-time roadside measurements.
 
-`render.yaml` defines the free Render web service, which reads `DATABASE_URL` from Render's
+## Cloudflare Pages frontend
+
+`wrangler.toml` configures the Pages output directory as `aqi/web/`. Pages Functions in
+`functions/` proxy `/api/*` and `/healthz` to the Render API using `API_ORIGIN`, keeping browser
+requests same-origin and avoiding CORS configuration. The proxy only forwards GET and HEAD,
+matching the API's read-only contract. The Render API and Neon database remain unchanged.
+
+For a local Pages preview, run `npx wrangler pages dev`. The Pages project name and upstream API
+origin are in `wrangler.toml`. After authenticating Wrangler and creating/linking the Pages
+project, deploy with `npx wrangler pages deploy`. Test the proxy logic with
+`node --experimental-default-type=module --test tests/test_cloudflare_proxy.mjs`.
+
+`render.yaml` defines the free Render API service, which reads `DATABASE_URL` from Render's
 environment. Do not commit connection strings.
 
 

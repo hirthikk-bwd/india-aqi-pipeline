@@ -8,6 +8,7 @@ dist/
 venv/
 .env
 .ruff_cache/
+.wrangler/
 *.db
 .forge/
 .forge-attempt*/
