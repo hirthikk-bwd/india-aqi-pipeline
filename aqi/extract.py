@@ -31,7 +31,10 @@ def fetch_city_raw(
     session: requests.Session | None = None,
     sleep=time.sleep,
 ) -> dict:
-    """Return the raw Open-Meteo JSON payload; retry 429/5xx with backoff (1s, 2s, 4s)."""
+    """Return the raw Open-Meteo JSON payload.
+
+    Retries timeouts, connection errors, 429 and 5xx with backoff (1s, 2s, 4s).
+    """
     http = session or requests
     params = {
         "latitude": city.lat,
@@ -45,6 +48,11 @@ def fetch_city_raw(
     for attempt in range(RETRIES + 1):
         try:
             resp = http.get(URL, params=params, timeout=30)
+        except (requests.Timeout, requests.ConnectionError) as e:
+            if attempt < RETRIES:
+                sleep(2**attempt)
+                continue
+            raise ExtractError(f"request failed for {where}: {e}") from e
         except requests.RequestException as e:
             raise ExtractError(f"request failed for {where}: {e}") from e
         if resp.status_code in RETRY_STATUSES and attempt < RETRIES:
