@@ -142,6 +142,16 @@ def test_failed_city_gets_one_more_attempt_after_the_others(conn, s3):
     ]
 
 
+def test_daily_removes_forecast_rows_loaded_earlier(conn, s3):
+    day = date(2025, 1, 20)
+    run_daily(conn, s3, BUCKET, day, cities=[DELHI], fetch=fake_fetch())  # loads 00:00 + 12:00
+    assert high_water_mark(conn, "delhi") == datetime(2025, 1, 20, 12, tzinfo=UTC)
+
+    now = datetime(2025, 1, 20, 6, 30, tzinfo=UTC)
+    run_daily(conn, s3, BUCKET, day, cities=[DELHI], fetch=fake_fetch(), now=now)
+    assert high_water_mark(conn, "delhi") == datetime(2025, 1, 20, 0, tzinfo=UTC)
+
+
 def test_backfill(conn, s3):
     report = backfill(
         conn, s3, BUCKET, date(2025, 2, 1), date(2025, 2, 2), cities=[DELHI, MUMBAI],

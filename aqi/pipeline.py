@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from aqi.cities import CITIES, City
-from aqi.db import high_water_mark, load_rows
+from aqi.db import delete_after, high_water_mark, load_rows
 from aqi.extract import VARIABLES, fetch_city_raw
 from aqi.lake import write_raw
 
@@ -129,7 +129,10 @@ def run_daily(
     fetch=fetch_city_raw,
     now: datetime | None = None,
 ) -> RunReport:
-    """Incremental run. With `now`, hours after it (forecasts) are not loaded."""
+    """Incremental run. With `now`, hours after it (forecasts) are not loaded, and any already
+    loaded are removed first so they cannot linger as if observed."""
+    if now is not None:
+        delete_after(conn, now)
 
     def window(city: City):
         hwm = high_water_mark(conn, city.slug)

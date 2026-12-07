@@ -42,3 +42,10 @@ def high_water_mark(conn: psycopg.Connection, city: str) -> datetime | None:
         "SELECT max(observed_at) FROM raw.air_quality_hourly WHERE city = %s", (city,)
     ).fetchone()
     return row[0]
+
+
+def delete_after(conn: psycopg.Connection, moment: datetime) -> int:
+    """Remove rows for hours after `moment` (forecasts loaded before they were filtered out)."""
+    cur = conn.execute("DELETE FROM raw.air_quality_hourly WHERE observed_at > %s", (moment,))
+    conn.commit()
+    return cur.rowcount
