@@ -57,6 +57,9 @@ jobs:
             python -m aqi.daily
           fi
       - name: Build and test dbt marts
+        # Runs even if a city failed to load, so the other cities' marts stay fresh. The
+        # failed load step still turns the whole run red.
+        if: ${{ !cancelled() }}
         run: >-
           python -m dbt.cli.main build
           --project-dir dbt_project --profiles-dir dbt_project

@@ -97,12 +97,14 @@ def _run(conn, s3, bucket, cities, window, fetch) -> RunReport:
 def run_daily(conn, s3, bucket, today: date, cities=CITIES, fetch=fetch_city_raw) -> RunReport:
     def window(city: City):
         hwm = high_water_mark(conn, city.slug)
+        # Re-fetch the last loaded day (not the day after): Open-Meteo returns a full day, so
+        # hours loaded earlier that day were forecasts. The upsert replaces them.
         start = (
-            hwm.astimezone(UTC).date() + timedelta(days=1)
+            hwm.astimezone(UTC).date()
             if hwm
             else today - timedelta(days=DEFAULT_LOOKBACK_DAYS)
         )
-        return start, today  # start > today -> nothing to fetch
+        return min(start, today), today
 
     return _run(conn, s3, bucket, cities, window, fetch)
 

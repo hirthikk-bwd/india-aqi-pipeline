@@ -85,12 +85,32 @@ def test_incremental_window(conn, s3):
 
     calls.clear()
     run_daily(conn, s3, BUCKET, date(2025, 1, 22), cities=[DELHI], fetch=fake_fetch(calls))
-    assert calls == [("delhi", date(2025, 1, 21), date(2025, 1, 22))]
+    # the last loaded day (Jan 20) is re-fetched: its later hours were forecasts
+    assert calls == [("delhi", date(2025, 1, 20), date(2025, 1, 22))]
 
-    calls.clear()  # hwm is already on `today`: nothing to fetch
+    calls.clear()  # hwm is on `today`: that day is still re-fetched, not skipped
     report = run_daily(conn, s3, BUCKET, date(2025, 1, 22), cities=[DELHI], fetch=fake_fetch(calls))
-    assert report.results[0].rows == 0
-    assert calls == [] or calls[0][1] <= calls[0][2]
+    assert calls == [("delhi", date(2025, 1, 22), date(2025, 1, 22))]
+    assert report.results[0].rows == 2
+
+
+def test_daily_replaces_forecast_hours_of_last_day(conn, s3):
+    """Hours loaded as forecast on day D must be overwritten by the next run."""
+    d1, d2 = date(2025, 1, 20), date(2025, 1, 21)
+    run_daily(conn, s3, BUCKET, d1, cities=[DELHI], fetch=fake_fetch())  # pm2_5 = 10.0
+
+    def updated(city, start, end):
+        payload = fake_fetch()(city, start, end)
+        payload["hourly"]["pm2_5"] = [99.0] * len(payload["hourly"]["time"])
+        return payload
+
+    run_daily(conn, s3, BUCKET, d2, cities=[DELHI], fetch=updated)
+    row = conn.execute(
+        "SELECT pm2_5 FROM raw.air_quality_hourly WHERE city='delhi' AND observed_at = %s",
+        (datetime(2025, 1, 20, 12, tzinfo=UTC),),
+    ).fetchone()
+    assert row[0] == 99.0
+    assert count(conn) == 18  # Jan 13-21, two hours each: re-fetching Jan 20 adds no duplicates
 
 
 def test_backfill(conn, s3):
