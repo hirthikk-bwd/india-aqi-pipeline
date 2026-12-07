@@ -41,7 +41,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _print_report(report: RunReport) -> None:
     for r in report.results:
-        line = f"{r.city}: {r.status} rows={r.rows}"
+        line = f"{r.city}: {r.status} rows={r.rows} in {r.seconds:.1f}s"
         print(line if r.status == "ok" else f"{line} error={r.error}", file=sys.stderr)
 
 

@@ -122,6 +122,26 @@ def test_daily_skips_hours_that_have_not_started_yet(conn, s3):
     assert len(read_raw(s3, BUCKET, "delhi", date(2025, 1, 20))["hourly"]["time"]) == 2
 
 
+def test_failed_city_gets_one_more_attempt_after_the_others(conn, s3):
+    good, calls = fake_fetch(), []
+
+    def flaky_once(city, start, end):
+        calls.append(city.slug)
+        if city.slug == "delhi" and calls.count("delhi") == 1:
+            raise RuntimeError("slow upstream")
+        return good(city, start, end)
+
+    report = backfill(
+        conn, s3, BUCKET, date(2025, 3, 1), date(2025, 3, 1), cities=[DELHI, MUMBAI],
+        fetch=flaky_once,
+    )
+    assert calls == ["delhi", "mumbai", "delhi"]  # retried after mumbai, not immediately
+    assert [(r.city, r.status, r.rows) for r in report.results] == [
+        ("delhi", "ok", 2),
+        ("mumbai", "ok", 2),
+    ]
+
+
 def test_backfill(conn, s3):
     report = backfill(
         conn, s3, BUCKET, date(2025, 2, 1), date(2025, 2, 2), cities=[DELHI, MUMBAI],

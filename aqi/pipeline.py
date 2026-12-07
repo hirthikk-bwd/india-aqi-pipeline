@@ -1,6 +1,7 @@
 """Orchestration: extract -> lake -> load, as plain testable functions (see docs/design.md)."""
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -22,6 +23,7 @@ class CityResult:
     status: str  # "ok" | "failed"
     rows: int = 0
     error: str | None = None
+    seconds: float = 0.0
 
 
 @dataclass
@@ -92,15 +94,24 @@ def run_city_range(
 
 
 def _run(conn, s3, bucket, cities, window, fetch, until=None) -> RunReport:
-    report = RunReport()
-    for city in cities:
+    def attempt(city: City) -> CityResult:
+        began = time.monotonic()
         try:
             start, end = window(city)
             rows = run_city_range(conn, s3, bucket, city, start, end, fetch=fetch, until=until)
-            report.results.append(CityResult(city.slug, "ok", rows))
+            return CityResult(city.slug, "ok", rows, seconds=time.monotonic() - began)
         except Exception as e:  # one city failing must not stop the others
             conn.rollback()
-            report.results.append(CityResult(city.slug, "failed", 0, f"{type(e).__name__}: {e}"))
+            error = f"{type(e).__name__}: {e}"
+            return CityResult(city.slug, "failed", 0, error, time.monotonic() - began)
+
+    report = RunReport(results=[attempt(city) for city in cities])
+    # A slow upstream often recovers within minutes: give each failed city one more try now
+    # that the others are done, instead of waiting for tomorrow's run.
+    by_slug = {c.slug: c for c in cities}
+    for i, result in enumerate(report.results):
+        if result.status == "failed":
+            report.results[i] = attempt(by_slug[result.city])
     if report.failed:
         names = ", ".join(r.city for r in report.failed)
         err = PipelineError(f"{len(report.failed)} city run(s) failed: {names}")
