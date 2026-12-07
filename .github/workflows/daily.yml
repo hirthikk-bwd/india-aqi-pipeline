@@ -17,6 +17,9 @@ on:
         description: "Backfill end date YYYY-MM-DD"
         required: false
 
+permissions:
+  contents: read
+
 concurrency:
   group: aqi-daily
   cancel-in-progress: false
@@ -41,11 +44,13 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: pip install -e .[dev]
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .[dbt]
       - name: Load data
         env:
           BACKFILL_START: ${{ inputs.backfill_start }}

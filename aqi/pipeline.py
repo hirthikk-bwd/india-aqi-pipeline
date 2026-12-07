@@ -47,9 +47,13 @@ def _slice(payload: dict, day: date) -> dict:
     return {**payload, "hourly": {k: [v[i] for i in keep] for k, v in hourly.items()}}
 
 
-def _rows(city: City, payload: dict) -> list[dict]:
+def _rows(city: City, payload: dict, until: datetime | None = None) -> list[dict]:
+    """Rows for every hour in the payload; with `until`, only hours that have started by then.
+
+    Open-Meteo returns a whole day, including hours that have not happened yet (model forecasts).
+    """
     hourly = payload["hourly"]
-    return [
+    rows = [
         {
             "city": city.slug,
             "observed_at": datetime.fromisoformat(t).replace(tzinfo=UTC),
@@ -57,12 +61,23 @@ def _rows(city: City, payload: dict) -> list[dict]:
         }
         for i, t in enumerate(hourly["time"])
     ]
+    return [r for r in rows if until is None or r["observed_at"] <= until]
 
 
 def run_city_range(
-    conn, s3, bucket, city: City, start: date, end: date, fetch=fetch_city_raw
+    conn,
+    s3,
+    bucket,
+    city: City,
+    start: date,
+    end: date,
+    fetch=fetch_city_raw,
+    until: datetime | None = None,
 ) -> int:
-    """Fetch [start, end], land each date in the lake, upsert rows. Returns rows written."""
+    """Fetch [start, end], land each date in the lake, upsert rows. Returns rows written.
+
+    The lake keeps the raw payload; `until` only limits which hours are loaded into Postgres.
+    """
     if start > end:
         return 0
     payload = fetch(city, start, end)
@@ -72,16 +87,16 @@ def run_city_range(
         if not part["hourly"]["time"]:
             continue
         write_raw(s3, bucket, city.slug, day, part)
-        written += load_rows(conn, _rows(city, part))
+        written += load_rows(conn, _rows(city, part, until))
     return written
 
 
-def _run(conn, s3, bucket, cities, window, fetch) -> RunReport:
+def _run(conn, s3, bucket, cities, window, fetch, until=None) -> RunReport:
     report = RunReport()
     for city in cities:
         try:
             start, end = window(city)
-            rows = run_city_range(conn, s3, bucket, city, start, end, fetch=fetch)
+            rows = run_city_range(conn, s3, bucket, city, start, end, fetch=fetch, until=until)
             report.results.append(CityResult(city.slug, "ok", rows))
         except Exception as e:  # one city failing must not stop the others
             conn.rollback()
@@ -94,7 +109,17 @@ def _run(conn, s3, bucket, cities, window, fetch) -> RunReport:
     return report
 
 
-def run_daily(conn, s3, bucket, today: date, cities=CITIES, fetch=fetch_city_raw) -> RunReport:
+def run_daily(
+    conn,
+    s3,
+    bucket,
+    today: date,
+    cities=CITIES,
+    fetch=fetch_city_raw,
+    now: datetime | None = None,
+) -> RunReport:
+    """Incremental run. With `now`, hours after it (forecasts) are not loaded."""
+
     def window(city: City):
         hwm = high_water_mark(conn, city.slug)
         # Re-fetch the last loaded day (not the day after): Open-Meteo returns a full day, so
@@ -106,7 +131,7 @@ def run_daily(conn, s3, bucket, today: date, cities=CITIES, fetch=fetch_city_raw
         )
         return min(start, today), today
 
-    return _run(conn, s3, bucket, cities, window, fetch)
+    return _run(conn, s3, bucket, cities, window, fetch, until=now)
 
 
 def backfill(

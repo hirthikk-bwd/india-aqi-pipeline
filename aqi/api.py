@@ -1,5 +1,6 @@
 """Read-only HTTP API for the daily AQI mart."""
 
+import logging
 import os
 from pathlib import Path
 
@@ -10,8 +11,17 @@ from fastapi.staticfiles import StaticFiles
 
 from aqi.cities import CITIES, get_city
 
+logger = logging.getLogger("aqi.api")
 app = FastAPI(title="India AQI API", version="1.0.0")
 WEB_DIR = Path(__file__).resolve().parent / "web"
+
+
+def _record(fields: tuple[str, ...], row: tuple) -> dict:
+    """One mart row as a dict, with float aggregates rounded to 1 decimal for display."""
+    return {
+        name: round(value, 1) if isinstance(value, float) else value
+        for name, value in zip(fields, row, strict=True)
+    }
 
 
 @app.get("/healthz")
@@ -52,6 +62,7 @@ def daily_city_data(
         with psycopg.connect(database_url) as connection:
             rows = connection.execute(query, (city, days)).fetchall()
     except psycopg.Error:
+        logger.exception("database query failed for city=%s days=%s", city, days)
         raise HTTPException(status_code=503, detail="Database is unavailable") from None
 
     fields = (
@@ -66,7 +77,7 @@ def daily_city_data(
     return {
         "city": city,
         "days": days,
-        "data": [dict(zip(fields, row, strict=True)) for row in rows],
+        "data": [_record(fields, row) for row in rows],
     }
 
 

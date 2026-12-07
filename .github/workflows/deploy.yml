@@ -1,15 +1,51 @@
-name: Deploy (manual stub)
+name: Deploy
 
-# Manual trigger only. Never auto-fires on push. Wiring a real deploy
-# target is a deliberate later decision (Forge roadmap: post-Sprint-4,
-# one concrete target, always human-approval-gated) — this stub exists
-# so the hook point ships from day one without assuming a target.
+# Manual trigger only; never fires on push. Pick what to deploy. Each target needs repository
+# secrets (the job fails with a clear message if one is missing):
+#   api   -> RENDER_DEPLOY_HOOK_URL (Render service > Settings > Deploy Hook)
+#   pages -> CLOUDFLARE_API_TOKEN (Pages edit permission), CLOUDFLARE_ACCOUNT_ID
+# GitHub's "required reviewers" on an environment named `production` adds an approval gate.
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: "What to deploy"
+        type: choice
+        options: [api, pages, both]
+        default: both
+
+permissions:
+  contents: read
 
 jobs:
-  placeholder:
+  api:
+    if: ${{ inputs.target == 'api' || inputs.target == 'both' }}
     runs-on: ubuntu-latest
+    environment: production
     steps:
-      - name: No-op placeholder
-        run: echo "Deploy target not yet configured. See Forge roadmap."
+      - name: Trigger Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::error::RENDER_DEPLOY_HOOK_URL secret is not set"; exit 1; fi
+          curl --fail --silent --show-error -X POST "$HOOK" > /dev/null
+          echo "Render deploy triggered for the commit on this branch's head."
+
+  pages:
+    if: ${{ inputs.target == 'pages' || inputs.target == 'both' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Deploy dashboard and API proxy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are required"; exit 1
+          fi
+          npx --yes wrangler@4 pages deploy

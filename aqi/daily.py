@@ -58,7 +58,8 @@ def main(
         parser.error("--backfill START must not be after END")
 
     settings = load_settings(env)
-    today = today or datetime.now(UTC).date()
+    now = datetime.now(UTC)
+    today = today or now.date()
     s3 = make_client(settings)
     conn = connect(settings.database_url)
     try:
@@ -68,7 +69,9 @@ def main(
                 start, end = args.backfill
                 report = backfill(conn, s3, settings.s3_bucket, start, end, fetch=fetch)
             else:
-                report = run_daily(conn, s3, settings.s3_bucket, today, fetch=fetch)
+                report = run_daily(
+                    conn, s3, settings.s3_bucket, today, fetch=fetch, now=now
+                )
         except PipelineError as e:
             report = e.report
             _print_report(report)

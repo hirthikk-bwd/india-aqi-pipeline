@@ -81,15 +81,25 @@ project, deploy with `npx wrangler pages deploy`. Test the proxy logic with
 environment. Do not commit connection strings.
 
 
+## dbt marts
 
-Then build and test the marts with `python -m dbt.cli.main build --project-dir dbt_project
+Build and test the marts with `python -m dbt.cli.main build --project-dir dbt_project
 --profiles-dir dbt_project`. dbt reads `AQI_PG_HOST/PORT/USER/PASSWORD/DB` (and optional
 `AQI_PG_SSLMODE`, default `prefer`; hosted databases usually need `require`).
+
+## Deploying
+
+`.github/workflows/deploy.yml` is a manual workflow (Actions tab > Deploy > Run workflow) that
+triggers a Render deploy via a deploy hook and publishes the dashboard to Cloudflare Pages with
+Wrangler. It needs the secrets `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID`, and uses a `production` environment (add required reviewers there for an
+approval gate). It has not been run yet because those secrets are not configured.
 
 ## Scheduled refresh (GitHub Actions)
 
 `.github/workflows/daily.yml` runs `python -m aqi.daily` and then `dbt build` every day at
-01:30 UTC, and can be started by hand with optional backfill dates. It needs these repository
+01:30 UTC (GitHub may start scheduled runs hours late), re-fetching the last loaded day each time
+so forecast hours are replaced by real values and never loading hours that have not started yet, and can be started by hand with optional backfill dates. It needs these repository
 secrets: `AQI_PG_HOST`, `AQI_PG_USER`, `AQI_PG_PASSWORD`, `AQI_PG_DB`, `S3_BUCKET`,
 `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. The database password is placed
 in a URL unescaped, so it must not contain URL-special characters. These secrets are configured,
@@ -106,6 +116,8 @@ and the first 3-day backfill completed successfully.
   2026-12-04, loaded 72 rows per city across 12 cities, and completed dbt build/tests. The API
   is deployed at https://india-aqi-api-466y.onrender.com, and the dashboard is served at its root.
 
+- **The data is modelled.** Open-Meteo's air-quality feed is CAMS model output, not readings
+  from ground stations.
 - The live Open-Meteo calls are not covered by the automated
   tests, which use mocked responses.
 - No performance measurements have been made.

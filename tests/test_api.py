@@ -1,3 +1,4 @@
+import psycopg
 from fastapi.testclient import TestClient
 
 from aqi.api import app
@@ -94,3 +95,43 @@ def test_daily_endpoint_limits_days_to_one_year():
     response = client.get("/api/v1/cities/delhi/daily?days=366")
 
     assert response.status_code == 422
+
+
+def test_daily_endpoint_rounds_float_aggregates(monkeypatch):
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, query, params):
+            class Result:
+                def fetchall(self):
+                    return [
+                        ("2026-12-04", 174.48333333333335, 229.1, 177.24166666666665, 24, 260, "x")
+                    ]
+
+            return Result()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/aqi")
+    monkeypatch.setattr("aqi.api.psycopg.connect", lambda _: Connection())
+
+    row = client.get("/api/v1/cities/delhi/daily").json()["data"][0]
+
+    assert (row["avg_pm2_5"], row["max_pm2_5"], row["avg_pm10"]) == (174.5, 229.1, 177.2)
+    assert row["hours_reported"] == 24 and row["worst_us_aqi"] == 260
+
+
+def test_database_failure_is_logged_and_returns_503(monkeypatch, caplog):
+    def boom(_url):
+        raise psycopg.OperationalError("password authentication failed")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/aqi")
+    monkeypatch.setattr("aqi.api.psycopg.connect", boom)
+
+    response = client.get("/api/v1/cities/delhi/daily")
+
+    assert response.status_code == 503
+    assert "password authentication failed" in caplog.text
+    assert "delhi" in caplog.text

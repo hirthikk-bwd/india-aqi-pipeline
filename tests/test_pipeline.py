@@ -6,7 +6,7 @@ from moto import mock_aws
 
 from aqi.cities import get_city
 from aqi.db import apply_schema, connect, high_water_mark
-from aqi.lake import list_dates
+from aqi.lake import list_dates, read_raw
 from aqi.pipeline import PipelineError, backfill, run_city_range, run_daily
 
 BUCKET = "aqi-test"
@@ -111,6 +111,15 @@ def test_daily_replaces_forecast_hours_of_last_day(conn, s3):
     ).fetchone()
     assert row[0] == 99.0
     assert count(conn) == 18  # Jan 13-21, two hours each: re-fetching Jan 20 adds no duplicates
+
+
+def test_daily_skips_hours_that_have_not_started_yet(conn, s3):
+    now = datetime(2025, 1, 20, 6, 30, tzinfo=UTC)  # fake_fetch has hours 00:00 and 12:00
+    run_daily(conn, s3, BUCKET, now.date(), cities=[DELHI], fetch=fake_fetch(), now=now)
+    assert high_water_mark(conn, "delhi") == datetime(2025, 1, 20, 0, tzinfo=UTC)
+    assert count(conn) == 15  # Jan 13-19 two hours each + the 00:00 hour of Jan 20
+    # the raw lake still holds the whole day as returned by the API
+    assert len(read_raw(s3, BUCKET, "delhi", date(2025, 1, 20))["hourly"]["time"]) == 2
 
 
 def test_backfill(conn, s3):
