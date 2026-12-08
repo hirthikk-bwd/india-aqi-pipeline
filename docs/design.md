@@ -31,4 +31,19 @@ list per variable; values may be `null`.
 
 ## Known limits (state them, do not hide them)
 - Airflow cannot run on this Windows machine; the DAG file is only syntax/structure-checked.
-- S3 is simulated (moto) in tests; nothing here has been deployed to AWS.
+- S3 is simulated (moto) in tests. In production the lake is Cloudflare R2 (S3-compatible).
+- The data is modelled (Open-Meteo / CAMS), not ground-station readings.
+
+## Hosting choices (free tier, cold starts accepted)
+| Part | Service | Note |
+|---|---|---|
+| Static dashboard + API proxy | Cloudflare Pages | `functions/` proxies `/api/*` to the Render API |
+| Read API | Render free web service | first request after idle takes ~20 s; deploys are manual (`autoDeploy: false`) |
+| Database | Neon Postgres | free tier is 1 GB |
+| Raw JSON lake | Cloudflare R2 | chosen over dropping the lake |
+| Scheduled load + dbt | GitHub Actions (`daily.yml`) | cron may start hours late |
+
+Size estimate (from the schema, not measured): 12 cities x 8,760 hourly rows is about 105k rows a year,
+roughly 25 MB after 1 year, 90 MB after 5 and 170 MB after 10 including indexes, well inside 1 GB.
+Alternative considered: Oracle Cloud Always Free, which has more capacity but carries VM-reclaim,
+availability, sign-up and self-maintenance risks.
