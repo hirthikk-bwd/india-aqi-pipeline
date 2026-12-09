@@ -18,7 +18,8 @@ it into PostgreSQL, and builds daily per-city marts with dbt. Design contract: `
 6. **serve**: `aqi/api.py` exposes the daily mart through a read-only FastAPI API.
 
 Rules: runs are idempotent (a date run twice gives the same rows), the daily run is
-incremental (only dates after each city's last loaded hour), all timestamps are UTC, and
+incremental (it re-fetches each city's last loaded day and loads only hours that have started),
+all timestamps are UTC, and
 configuration comes from environment variables (see `aqi/settings.py`): `DATABASE_URL`,
 `S3_BUCKET`, `S3_ENDPOINT_URL`, `AWS_REGION`.
 
@@ -98,9 +99,10 @@ approval gate). It has not been run yet because those secrets are not configured
 ## Scheduled refresh (GitHub Actions)
 
 `.github/workflows/daily.yml` runs `python -m aqi.daily` and then `dbt build` every day at
-01:30 UTC (GitHub may start scheduled runs hours late), re-fetching the last loaded day each time
-so forecast hours are replaced by real values and never loading hours that have not started yet, and can be started by hand with optional backfill dates. It needs these repository
-secrets: `AQI_PG_HOST`, `AQI_PG_USER`, `AQI_PG_PASSWORD`, `AQI_PG_DB`, `S3_BUCKET`,
+01:30 UTC (GitHub may start scheduled runs hours late), re-fetching the last loaded day each
+time, so later model values replace earlier ones, and never loading hours that have not started
+yet. It can also be started by hand with optional backfill dates (the range must not end after
+today, UTC). It needs these repository secrets: `AQI_PG_HOST`, `AQI_PG_USER`, `AQI_PG_PASSWORD`, `AQI_PG_DB`, `S3_BUCKET`,
 `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. The database password is placed
 in a URL unescaped, so it must not contain URL-special characters. These secrets are configured,
 and the first 3-day backfill completed successfully.
@@ -118,6 +120,12 @@ and the first 3-day backfill completed successfully.
 
 - **The data is modelled.** Open-Meteo's air-quality feed is CAMS model output, not readings
   from ground stations.
+- **Dates are UTC days** (05:30-05:30 IST). The newest day is partial, and GitHub often starts
+  the scheduled run hours late.
+- **A city that fails to load keeps its previous data;** the API has no freshness field yet.
+- **The category is the highest hourly US AQI of the day so far.** Open-Meteo documents that
+  its hourly US AQI uses a rolling 24 hour average for particulate matter, so each hourly value
+  is already smoothed.
 - The live Open-Meteo calls are not covered by the automated
   tests, which use mocked responses.
 - No performance measurements have been made.

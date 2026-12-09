@@ -29,7 +29,7 @@ jobs:
         run: |
           if [ -z "$HOOK" ]; then echo "::error::RENDER_DEPLOY_HOOK_URL secret is not set"; exit 1; fi
           curl --fail --silent --show-error -X POST "$HOOK" > /dev/null
-          echo "Render deploy triggered for the commit on this branch's head."
+          echo "Render deploy triggered; Render deploys the branch configured on the service."
 
   pages:
     if: ${{ inputs.target == 'pages' || inputs.target == 'both' }}

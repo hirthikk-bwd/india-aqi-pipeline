@@ -22,7 +22,9 @@ list per variable; values may be `null`.
 ## Rules every task must respect
 - Idempotent: running a date twice gives the same rows, no duplicates. Backfill = same code
   over a date range.
-- Incremental: the daily run only fetches dates after the last loaded hour per city.
+- Incremental: the daily run re-fetches each city's last loaded day (later model values replace
+  earlier ones) and loads only hours that have started; backfills never load future hours. Failed
+  cities get one retry after the others, within a 15 minute run budget.
 - All timestamps are timezone-aware UTC.
 - No network in unit tests (use `responses`); S3 tests use `moto`; DB tests use the `pg_url`
   fixture from tests/conftest.py (a real PostgreSQL, one throwaway database per session).

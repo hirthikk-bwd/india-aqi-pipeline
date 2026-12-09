@@ -93,25 +93,58 @@ def run_city_range(
     return written
 
 
-def _run(conn, s3, bucket, cities, window, fetch, until=None) -> RunReport:
+def _run(
+    conn,
+    s3,
+    bucket,
+    cities,
+    window,
+    fetch,
+    until=None,
+    retry_budget_s: float = 900,
+    clock=time.monotonic,
+) -> RunReport:
+    started = clock()
+    lost = False  # set when the DB connection can no longer be used
+
     def attempt(city: City) -> CityResult:
+        nonlocal lost
         began = time.monotonic()
         try:
             start, end = window(city)
             rows = run_city_range(conn, s3, bucket, city, start, end, fetch=fetch, until=until)
             return CityResult(city.slug, "ok", rows, seconds=time.monotonic() - began)
         except Exception as e:  # one city failing must not stop the others
-            conn.rollback()
             error = f"{type(e).__name__}: {e}"
+            try:
+                conn.rollback()
+            except Exception:
+                lost = True
+                error += "; database connection lost"
             return CityResult(city.slug, "failed", 0, error, time.monotonic() - began)
 
-    report = RunReport(results=[attempt(city) for city in cities])
+    report = RunReport()
+    for city in cities:
+        if lost:
+            error = "not attempted: database connection lost"
+            report.results.append(CityResult(city.slug, "failed", 0, error))
+        else:
+            report.results.append(attempt(city))
     # A slow upstream often recovers within minutes: give each failed city one more try now
-    # that the others are done, instead of waiting for tomorrow's run.
+    # that the others are done, instead of waiting for tomorrow's run. The retries stop once
+    # the run has used its time budget (or the connection is gone), so the job cannot be
+    # cancelled before dbt runs.
     by_slug = {c.slug: c for c in cities}
-    for i, result in enumerate(report.results):
-        if result.status == "failed":
-            report.results[i] = attempt(by_slug[result.city])
+    for i, first in enumerate(report.results):
+        if first.status != "failed" or lost:
+            continue
+        if clock() - started > retry_budget_s:
+            first.error += f" (not retried: run budget of {retry_budget_s:g} s used)"
+            continue
+        retry = attempt(by_slug[first.city])
+        if retry.status == "failed":
+            retry.error = f"{retry.error} (retried; first attempt: {first.error})"
+        report.results[i] = retry
     if report.failed:
         names = ", ".join(r.city for r in report.failed)
         err = PipelineError(f"{len(report.failed)} city run(s) failed: {names}")
@@ -128,6 +161,7 @@ def run_daily(
     cities=CITIES,
     fetch=fetch_city_raw,
     now: datetime | None = None,
+    clock=time.monotonic,
 ) -> RunReport:
     """Incremental run. With `now`, hours after it (forecasts) are not loaded, and any already
     loaded are removed first so they cannot linger as if observed."""
@@ -145,10 +179,21 @@ def run_daily(
         )
         return min(start, today), today
 
-    return _run(conn, s3, bucket, cities, window, fetch, until=now)
+    return _run(conn, s3, bucket, cities, window, fetch, until=now, clock=clock)
 
 
 def backfill(
-    conn, s3, bucket, start: date, end: date, cities=CITIES, fetch=fetch_city_raw
+    conn,
+    s3,
+    bucket,
+    start: date,
+    end: date,
+    cities=CITIES,
+    fetch=fetch_city_raw,
+    until: datetime | None = None,
+    clock=time.monotonic,
 ) -> RunReport:
-    return _run(conn, s3, bucket, cities, lambda _c: (start, end), fetch)
+    """Load [start, end]. With `until`, hours after it (forecasts) are not loaded."""
+    return _run(
+        conn, s3, bucket, cities, lambda _c: (start, end), fetch, until=until, clock=clock
+    )

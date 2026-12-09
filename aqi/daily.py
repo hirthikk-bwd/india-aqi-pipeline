@@ -51,14 +51,17 @@ def main(
     env: Mapping[str, str] = os.environ,
     fetch: Callable = fetch_city_raw,
     today: date | None = None,
+    now: datetime | None = None,
 ) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    now = now or datetime.now(UTC)
     if args.backfill and args.backfill[0] > args.backfill[1]:
         parser.error("--backfill START must not be after END")
+    if args.backfill and args.backfill[1] > now.date():
+        parser.error("--backfill END must not be after today (UTC): those hours are forecasts")
 
     settings = load_settings(env)
-    now = datetime.now(UTC)
     today = today or now.date()
     s3 = make_client(settings)
     conn = connect(settings.database_url)
@@ -67,7 +70,9 @@ def main(
         try:
             if args.backfill:
                 start, end = args.backfill
-                report = backfill(conn, s3, settings.s3_bucket, start, end, fetch=fetch)
+                report = backfill(
+                    conn, s3, settings.s3_bucket, start, end, fetch=fetch, until=now
+                )
             else:
                 report = run_daily(
                     conn, s3, settings.s3_bucket, today, fetch=fetch, now=now

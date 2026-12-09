@@ -27,7 +27,9 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # First pass worst case is about 25 min (12 cities x 127 s); retries stop after a 15 min run
+    # budget, so at most one more attempt follows. 40 keeps the dbt step inside the job.
+    timeout-minutes: 40
     env:
       # Hosted Postgres (Neon). Pieces are separate secrets because dbt reads AQI_PG_*.
       DATABASE_URL: postgresql://${{ secrets.AQI_PG_USER }}:${{ secrets.AQI_PG_PASSWORD }}@${{ secrets.AQI_PG_HOST }}/${{ secrets.AQI_PG_DB }}?sslmode=require

@@ -43,7 +43,9 @@ def aqi_daily():
         s = load_settings()
         with connect(s.database_url) as conn:
             # raises PipelineError if any city failed, which fails this task and blocks dbt
-            run_daily(conn, make_client(s), s.s3_bucket, date.fromisoformat(ds))
+            run_daily(
+                conn, make_client(s), s.s3_bucket, date.fromisoformat(ds), now=datetime.now(UTC)
+            )
 
     @task
     def dbt_build():
