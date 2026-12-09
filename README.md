@@ -79,7 +79,8 @@ project, deploy with `npx wrangler pages deploy`. Test the proxy logic with
 `node --experimental-default-type=module --test tests/test_cloudflare_proxy.mjs`.
 
 `render.yaml` defines the free Render API service, which reads `DATABASE_URL` from Render's
-environment. Do not commit connection strings.
+environment. Do not commit connection strings. Render's own Auto-Deploy (deploy after CI
+passes) is enabled, so a push to `master` that passes CI deploys the API automatically.
 
 
 ## dbt marts

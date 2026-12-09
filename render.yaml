@@ -6,7 +6,7 @@ services:
     buildCommand: pip install .
     startCommand: uvicorn aqi.api:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /healthz
-    autoDeploy: false
+    autoDeploy: true
     envVars:
       - key: DATABASE_URL
         sync: false
